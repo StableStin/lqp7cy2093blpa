@@ -1,4 +1,4 @@
-# fly.toml app configuration file generated for lqp7cy2093blpa on 2026-12-08T21:35:57Z
+# fly.toml app configuration file generated for lqp7cy2093blpa on 2026-12-16T00:21:15Z
 #
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
@@ -15,6 +15,6 @@ primary_region = 'iad'
   min_machines_running = 0
 
 [[vm]]
-  memory = '1gb'
+  memory = '256mb'
   cpu_kind = 'shared'
   cpus = 1
