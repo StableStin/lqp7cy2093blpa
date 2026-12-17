@@ -12,13 +12,29 @@ app.use((req, res, next) => {
 });
 
 // Evade AI: needs ANTHROPIC_API_KEY set as a secret on Fly. Without it the page shows "unavailable".
-app.post("/api/ai", express.json({ limit: "50kb" }), async (req, res) => {
+// image blocks (from the attach-an-image and see-the-tab buttons) are a bit heavier than plain text, so this endpoint takes a larger body than before.
+const MAX_IMG_B64 = 1_800_000; // keeps a single request well under Anthropic's per-image limit
+function sanitizeBlock(b) {
+	if (!b || typeof b !== "object") return null;
+	if (b.type === "text" && typeof b.text === "string") return { type: "text", text: b.text.slice(0, 8000) };
+	if (b.type === "image" && b.source && b.source.type === "base64" && typeof b.source.data === "string" && /^image\/(png|jpe?g|webp|gif)$/.test(b.source.media_type || "")) {
+		if (b.source.data.length > MAX_IMG_B64) return null;
+		return { type: "image", source: { type: "base64", media_type: b.source.media_type, data: b.source.data } };
+	}
+	return null;
+}
+app.post("/api/ai", express.json({ limit: "6mb" }), async (req, res) => {
 	const key = process.env.ANTHROPIC_API_KEY;
 	if (!key) return res.status(503).json({ error: "no key" });
 	const messages = (Array.isArray(req.body?.messages) ? req.body.messages : [])
 		.slice(-20)
-		.filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-		.map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+		.map((m) => {
+			if (!m || (m.role !== "user" && m.role !== "assistant")) return null;
+			if (typeof m.content === "string") return { role: m.role, content: m.content.slice(0, 4000) };
+			if (Array.isArray(m.content)) { const blocks = m.content.map(sanitizeBlock).filter(Boolean); return blocks.length ? { role: m.role, content: blocks } : null; }
+			return null;
+		})
+		.filter(Boolean);
 	while (messages.length && messages[0].role !== "user") messages.shift();
 	if (!messages.length) return res.status(400).json({ error: "bad request" });
 	try {
@@ -27,8 +43,8 @@ app.post("/api/ai", express.json({ limit: "50kb" }), async (req, res) => {
 			headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
 			body: JSON.stringify({
 				model: process.env.AI_MODEL || "claude-sonnet-5-5",
-				max_tokens: 800,
-				system: "You are Evade AI, a friendly, concise assistant for students. Help with homework explanations, writing and learning.",
+				max_tokens: 1024,
+				system: "You are Evade AI, a friendly, concise assistant for students. Help with homework explanations, writing and learning. You can be shown an image or the text of the page a student has open; use it to answer their question.",
 				messages,
 			}),
 		});

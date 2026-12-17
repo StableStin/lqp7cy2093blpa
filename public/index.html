@@ -10,20 +10,21 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700;800&display=swap">
 <script>try{var p=+localStorage.getItem("evade.pass");if(!(p&&Date.now()-p<216e5))document.documentElement.classList.add("gated")}catch(e){document.documentElement.classList.add("gated")}</script>
 <script>try{var r=document.documentElement.style,bh=localStorage.getItem("evade.bgh"),bt=localStorage.getItem("evade.bgt");if(bh)r.setProperty("--bg-home","url("+JSON.stringify(bh)+")");if(bt)r.setProperty("--bg-tabs","url("+JSON.stringify(bt)+")")}catch(e){}</script>
-<link rel="stylesheet" href="/index.css?v=12">
+<link rel="stylesheet" href="/index.css?v=13">
 <script src="/bootstrap-init.js"></script>
 </head>
 <body data-view="home">
 <div id="gate"><div class="gcard">
   <img class="glogo" src="/logo.png" alt="Evade"><h2 class="wm">evade</h2>
   <p class="gsub">type the 8 letters you see to continue</p>
-  <div class="capwrap"><canvas id="cap" width="640" height="190"></canvas><button type="button" id="gnew" class="gnew" aria-label="New letters" title="New letters"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg></button></div>
+  <div class="capwrap"><canvas id="cap" width="640" height="190"></canvas><div class="capsheen"></div><button type="button" id="gnew" class="gnew" aria-label="New letters" title="New letters"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg></button></div>
   <form id="gform" autocomplete="off">
     <div class="slots" id="slots"><input id="gin" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Type the 8 letters"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <button class="gbtn">verify</button>
   </form>
   <p id="gerr"></p>
 </div></div>
+<div id="welcome" hidden><div class="wcard"><img class="wlogo" src="/logo.png" alt=""><h1>welcome to <b>evade</b></h1><div class="wbar"><i id="wfill"></i></div><p id="wmsg">getting things ready...</p></div></div>
 <div id="vload" hidden><div class="vl"><img class="slogo" src="/logo.png" alt=""><div class="bar"><i id="vfill"></i><img id="vrider" src="/favicon.png" alt=""></div><p id="vmsg">loading...</p></div></div>
 <div id="splash"><div class="spl"><img class="slogo" src="/logo.png" alt="Evade"><div class="bar"><i id="barFill"></i><img id="rider" src="/favicon.png" alt=""></div><p id="splMsg">loading...</p></div></div>
 <nav id="side">
@@ -31,7 +32,14 @@
   <button class="item" data-view="browser" data-i="globe"><svg></svg><span>Browser</span></button>
   <button class="item" data-view="apps" data-i="apps"><svg></svg><span>Apps</span></button>
   <button class="item" data-view="games" data-i="games"><svg></svg><span>Games</span></button>
-  <button class="item" data-open="https://open.spotify.com/" data-view="music" data-i="music"><svg></svg><span>Music</span></button>
+  <div class="item-fly" id="musicFly">
+    <button class="item" data-open="https://open.spotify.com/" data-view="music" data-i="music"><svg></svg><span>Music</span></button>
+    <div class="flyout" id="musicMenu">
+      <button data-open="https://open.spotify.com/" data-view="music"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=64" alt="" onerror="this.style.display='none'"><span>Spotify</span></button>
+      <button data-open="https://music.apple.com/" data-view="music"><img src="https://www.google.com/s2/favicons?domain=music.apple.com&sz=64" alt="" onerror="this.style.display='none'"><span>Apple Music</span></button>
+      <button data-open="https://soundcloud.com/" data-view="music"><img src="https://www.google.com/s2/favicons?domain=soundcloud.com&sz=64" alt="" onerror="this.style.display='none'"><span>SoundCloud</span></button>
+    </div>
+  </div>
   <button class="item" data-view="ai" data-i="ai"><svg></svg><span>AI</span></button>
   <button class="item" data-view="settings" data-i="settings"><svg></svg><span>Settings</span></button>
 </nav>
@@ -89,23 +97,53 @@
   </section>
 
   <section id="v-ai" class="view ai">
-    <aside>
+    <aside id="aiAside">
       <div class="aibrand"><span class="aimark"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.200L22 19l-2.200.8L19 22l-.8-2.200L16 19l2.200-.8z"/></svg></span><b>evade ai</b></div>
       <button id="newChat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>new chat</button>
       <small>RECENT</small><div id="recent"></div>
     </aside>
+    <button id="aiAsideTog" aria-label="Hide or show chat list">&#8249;</button>
     <div class="aimain">
       <div class="aibar">
-        <div class="aipick"><button id="aiPick" type="button" aria-haspopup="true"><span class="aimark sm"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span id="aiPickName">evade ai</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div id="aiMenu" hidden></div></div>
+        <div class="aipick"><button id="aiPick" type="button" aria-haspopup="true"><span class="aimark sm"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span id="aiPickName">evade ai</span><span class="badges"><i>vision</i><i>web</i><i>code</i><i>math</i></span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div id="aiMenu" hidden></div></div>
+        <div class="aiquick" id="aiQuick"></div>
         <div class="aitop" id="chatTitle">New chat</div>
+        <div class="aitools">
+          <button id="aiRename" title="Rename chat" aria-label="Rename chat"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+          <button id="aiPop" title="Pop out chat list" aria-label="Pop out chat list"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
+          <button id="aiDelete" title="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7"/></svg></button>
+        </div>
       </div>
       <div id="log"><div id="aiEmpty"><div class="spark"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.200L22 19l-2.200.8L19 22l-.8-2.200L16 19l2.200-.8z"/></svg></div><h2>what can i help with?</h2><p>ask anything or work through a problem.</p>
         <div class="aisug"><button class="ex" data-p="Explain this problem step by step: "><b>explain a problem</b><span>get a step by step walkthrough</span></button><button class="ex" data-p="Teach me about "><b>learn something</b><span>quick, clear explanations</span></button><button class="ex" data-p="Help me write "><b>write something</b><span>essays, emails, ideas</span></button><button class="ex" data-p="Quiz me on "><b>quiz me</b><span>practice questions on any topic</span></button></div></div></div>
       <div id="aiNote" hidden><b>Evade AI is unavailable</b><br>Evade AI is starting or under heavy load. Please try again shortly.</div>
-      <form id="aiForm"><textarea id="aiIn" rows="1" placeholder="Ask anything..."></textarea><button aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+      <div id="aiAttach"></div>
+      <form id="aiForm">
+        <div class="aiToolbar">
+          <button type="button" id="aiSeeTab" title="Let Evade AI see your current browser tab" aria-label="See current tab"><svg viewBox="0 0 24 24"><path d="M3 5h18v12H3zM8 21h8M12 17v4"/></svg></button>
+          <button type="button" id="aiImgBtn" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4" /><circle cx="9" cy="9" r="1.5"/></svg></button>
+          <input type="file" id="aiImgFile" accept="image/*" hidden>
+          <button type="button" id="aiCalcBtn" title="Calculator" aria-label="Calculator"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM8 7h8M8 11h2M12 11h2M16 11h2M8 15h2M12 15h2M16 15h2M8 19h2M12 19h2"/></svg></button>
+        </div>
+        <textarea id="aiIn" rows="1" placeholder="Ask anything..."></textarea><button aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </form>
       <p class="hint">AI can make mistakes. Saved chats stay on this device.</p>
     </div>
   </section>
+
+  <div id="calcModal" hidden><div class="ccard">
+    <div class="chead"><span>calculator</span><button id="calcClose" aria-label="Close">&times;</button></div>
+    <div class="cdisp"><div id="calcExpr"></div><div id="calcVal">0</div></div>
+    <div class="cgrid">
+      <button data-c="clear">C</button><button data-c="back">&#9003;</button><button data-c="%">%</button><button data-c="/" class="op">&divide;</button>
+      <button data-c="7">7</button><button data-c="8">8</button><button data-c="9">9</button><button data-c="*" class="op">&times;</button>
+      <button data-c="4">4</button><button data-c="5">5</button><button data-c="6">6</button><button data-c="-" class="op">&minus;</button>
+      <button data-c="1">1</button><button data-c="2">2</button><button data-c="3">3</button><button data-c="+" class="op">+</button>
+      <button data-c="0" class="z">0</button><button data-c=".">.</button><button data-c="=" class="eq">=</button>
+    </div>
+  </div></div>
+
+  
 
   <section id="v-settings" class="view setwrap">
     <div class="setbox">
@@ -138,6 +176,6 @@
   </section>
 </main>
 <div id="player"><iframe id="gf" title="Game" allow="fullscreen; autoplay; gamepad; clipboard-write" allowfullscreen></iframe><p id="gmsg" hidden></p><iframe id="pf" title="Site" allow="fullscreen; autoplay; clipboard-write" allowfullscreen></iframe><button id="pclose" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<script type="module" src="/index.js?v=12"></script>
+<script type="module" src="/index.js?v=13"></script>
 </body>
 </html>
