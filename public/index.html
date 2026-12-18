@@ -8,9 +8,10 @@
 <link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;500;600;700&display=swap">
 <script>try{var p=+localStorage.getItem("evade.pass");if(!(p&&Date.now()-p<216e5))document.documentElement.classList.add("gated")}catch(e){document.documentElement.classList.add("gated")}</script>
 <script>try{var r=document.documentElement.style,bh=localStorage.getItem("evade.bgh"),bt=localStorage.getItem("evade.bgt");if(bh)r.setProperty("--bg-home","url("+JSON.stringify(bh)+")");if(bt)r.setProperty("--bg-tabs","url("+JSON.stringify(bt)+")")}catch(e){}</script>
-<link rel="stylesheet" href="/index.css?v=13">
+<link rel="stylesheet" href="/index.css?v=15">
 <script src="/bootstrap-init.js"></script>
 </head>
 <body data-view="home">
@@ -33,11 +34,11 @@
   <button class="item" data-view="apps" data-i="apps"><svg></svg><span>Apps</span></button>
   <button class="item" data-view="games" data-i="games"><svg></svg><span>Games</span></button>
   <div class="item-fly" id="musicFly">
-    <button class="item" data-open="https://open.spotify.com/" data-view="music" data-i="music"><svg></svg><span>Music</span></button>
+    <button class="item" id="musicBtn" data-i="music" aria-haspopup="true" aria-expanded="false"><svg></svg><span>Music</span></button>
     <div class="flyout" id="musicMenu">
-      <button data-open="https://open.spotify.com/" data-view="music"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=64" alt="" onerror="this.style.display='none'"><span>Spotify</span></button>
-      <button data-open="https://music.apple.com/" data-view="music"><img src="https://www.google.com/s2/favicons?domain=music.apple.com&sz=64" alt="" onerror="this.style.display='none'"><span>Apple Music</span></button>
-      <button data-open="https://soundcloud.com/" data-view="music"><img src="https://www.google.com/s2/favicons?domain=soundcloud.com&sz=64" alt="" onerror="this.style.display='none'"><span>SoundCloud</span></button>
+      <button data-open="https://open.spotify.com/" data-view="music" title="Spotify"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=64" alt=""></button>
+      <button data-open="https://music.apple.com/" data-view="music" title="Apple Music"><img src="https://www.google.com/s2/favicons?domain=music.apple.com&sz=64" alt=""></button>
+      <button data-open="https://soundcloud.com/" data-view="music" title="SoundCloud"><img src="https://www.google.com/s2/favicons?domain=soundcloud.com&sz=64" alt=""></button>
     </div>
   </div>
   <button class="item" data-view="ai" data-i="ai"><svg></svg><span>AI</span></button>
@@ -52,8 +53,21 @@
       <form id="homeSearch" class="search"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.5-4.5"/></svg><input id="q" placeholder="search or enter a url" autocomplete="off"><button aria-label="Go">&rarr;</button></form>
       <div class="chips"><button data-view="games" data-i="games"><svg></svg>games</button><button data-view="apps" data-i="apps"><svg></svg>apps</button><button data-open="https://open.spotify.com/" data-i="music"><svg></svg>music</button><button data-view="ai" data-i="ai"><svg></svg>ai</button><button data-view="settings" data-i="settings"><svg></svg>settings</button></div>
     </div>
-    <div class="corner"><button id="creditsBtn" class="creditsBtn"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-7.5-4.6-9.5-9.2C1 8.3 3 5 6.3 5c2 0 3.300 1 4.200 2.400h3C14.400 6 15.700 5 17.700 5 21 5 23 8.300 21.500 11.800 19.500 16.400 12 21 12 21z"/></svg>credits</button><a class="creditsBtn" id="contactBtn" href="mailto:contact.evade@protonmail.com" title="contact.evade@protonmail.com"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>contact</a></div>
+    <div class="corner"><button id="creditsBtn" class="creditsBtn"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-7.5-4.6-9.5-9.2C1 8.3 3 5 6.3 5c2 0 3.300 1 4.200 2.400h3C14.400 6 15.700 5 17.700 5 21 5 23 8.300 21.500 11.800 19.500 16.400 12 21 12 21z"/></svg>credits</button><button class="creditsBtn" id="updatesBtn"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9M12 3v6h6M21 3l-9 9"/></svg>updates</button></div>
     <div id="credits" hidden><div class="cbox"><h3>credits</h3><p>Built by <b>St1n</b></p><p>Ai built by <b>St1n</b></p><p>The site was made by <b>SS3E</b></p><p>Engine: Scramjet by Mercury Workshop (AGPL-3.0)</p><button id="cclose">close</button></div></div>
+<div id="updates" hidden><div class="ubox">
+  <h3>what's new</h3>
+  <div class="ulist">
+    <div class="uitem"><span class="udate">latest</span><p>Made the captcha fully black with a cleaner sweep, added a short welcome animation after you sign in, gave the Music tab a flyout of Spotify/Apple Music/SoundCloud, redesigned the AI tab with a model picker, image and tab attachments, and a calculator, and made switching tabs free up memory instead of letting pages keep running in the background.</p></div>
+    <div class="uitem"><span class="udate">earlier</span><p>Replaced the games list with the full gn-math catalog, added game categories, a cloud gaming tab, new backgrounds, and a redesigned browser and apps page.</p></div>
+  </div>
+  <div class="ucontact">
+    <h4>contact</h4>
+    <p>Questions or something broken? Reach out any time.</p>
+    <a class="creditsBtn" href="mailto:contact.evade@protonmail.com"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>contact.evade@protonmail.com</a>
+  </div>
+  <button id="uclose">close</button>
+</div></div>
   </section>
 
   <section id="v-browser" class="view">
@@ -78,7 +92,8 @@
           <p id="emptyMsg"></p>
         </div>
       </div>
-      <div id="loadCard" hidden><div class="lcard"><div class="spin"></div><b>EVADE</b><ul><li id="ls1" class="act">Registering service worker</li><li id="ls2">Loading browse engine</li><li id="ls3">Opening transport</li></ul><div class="bar"><i id="lbar"></i></div></div></div></div>
+      <div id="loadCard" hidden><div class="lcard"><div class="spin"></div><b>EVADE</b><ul><li id="ls1" class="act">Registering service worker</li><li id="ls2">Loading browse engine</li><li id="ls3">Opening transport</li></ul><div class="bar"><i id="lbar"></i></div></div></div>
+      <div id="blockedCard" hidden><div class="bkcard"><svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M4.6 19h14.8c1.3 0 2.1-1.4 1.5-2.5L13.5 4.5a1.7 1.7 0 0 0-3 0l-7.4 12c-.6 1.1.2 2.5 1.5 2.5z"/></svg><b>blocked by Evade</b><p>This site isn't allowed here. If you think that's wrong, use the contact link in Updates.</p><code id="blockedHost"></code><button id="blockedBack">go back</button></div></div></div>
     <button id="exitFull">&times; Show browser bar</button>
   </section>
 
@@ -106,6 +121,7 @@
     <div class="aimain">
       <div class="aibar">
         <div class="aipick"><button id="aiPick" type="button" aria-haspopup="true"><span class="aimark sm"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span id="aiPickName">evade ai</span><span class="badges"><i>vision</i><i>web</i><i>code</i><i>math</i></span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div id="aiMenu" hidden></div></div>
+        <div id="aiStatus" class="aistatus" hidden><i></i><span>offline</span></div>
         <div class="aiquick" id="aiQuick"></div>
         <div class="aitop" id="chatTitle">New chat</div>
         <div class="aitools">
@@ -176,6 +192,6 @@
   </section>
 </main>
 <div id="player"><iframe id="gf" title="Game" allow="fullscreen; autoplay; gamepad; clipboard-write" allowfullscreen></iframe><p id="gmsg" hidden></p><iframe id="pf" title="Site" allow="fullscreen; autoplay; clipboard-write" allowfullscreen></iframe><button id="pclose" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<script type="module" src="/index.js?v=13"></script>
+<script type="module" src="/index.js?v=15"></script>
 </body>
 </html>

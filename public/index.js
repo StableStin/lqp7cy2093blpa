@@ -18,7 +18,7 @@ const setView = (v) => {
   document.body.dataset.view = v; document.body.classList.remove("play", "gm"); stopZone();
   if (wasApp) { pfr = null; try { $("#pf").src = "about:blank"; } catch (e) {} } /* memory: an app you have left stops running instead of idling in the background */
   if (ch) { vtok++; vl.hidden = true; }
-  if (v === "browser" && !ctl) showCard(); if (v === "games") loadZones(); if (ch && v !== "browser") viewLoad(v);
+  if (v === "browser" && !ctl) showCard(); if (v === "games") loadZones(); if (v === "ai") checkAiStatus(true); if (ch && v !== "browser") viewLoad(v);
 };
 const splash = $("#splash"), fill = $("#barFill"), smsg = $("#splMsg"); let finished = false;
 const rider = $("#rider");
@@ -27,9 +27,13 @@ const fin = () => { if (finished) return; finished = true; prog(100, "done!"); s
 prog(25, "loading..."); setTimeout(fin, 7000);
 
 /* backgrounds: home and everything else, each can be a saved image link */
-const BG = { h: { key: "bgh", v: "--bg-home", def: "/bg-home.jpg" }, t: { key: "bgt", v: "--bg-tabs", def: "/bg-space.jpg" } }, bgImg = {};
+const BG = { h: { key: "bgh", v: "--bg-home", def: null }, t: { key: "bgt", v: "--bg-tabs", def: "/bg-space.jpg" } }, bgImg = {};
 const cssUrl = (u) => "url(" + JSON.stringify(u) + ")";
-function applyBg(k, u) { const o = BG[k], im = new Image(); document.documentElement.style.setProperty(o.v, cssUrl(u || o.def)); im.onerror = () => document.documentElement.style.removeProperty(o.v); im.src = u || o.def; bgImg[k] = im; }
+function applyBg(k, u) {
+  const o = BG[k], url = u || o.def;
+  if (!url) { document.documentElement.style.removeProperty(o.v); bgImg[k] = { complete: true }; return; } /* the home tab's default is plain black, no image to wait on */
+  const im = new Image(); document.documentElement.style.setProperty(o.v, cssUrl(url)); im.onerror = () => document.documentElement.style.removeProperty(o.v); im.src = url; bgImg[k] = im;
+}
 applyBg("h", st("bgh")); applyBg("t", st("bgt"));
 
 /* loading screen when you click a tab and something still has to load */
@@ -169,6 +173,28 @@ async function loadZones() {
 prog(60, "building...");
 
 /* browser tabs with their own history */
+/* content filter: a best-effort list of known adult domains plus whole-word adult terms in the hostname or path.
+   It is not a perfect content classifier — a site that isn't on this list can still get through, and the broad
+   words below (like "sex") can occasionally catch a legitimate site that happens to use one as a whole word/segment. */
+const ADULT_HOSTS = new Set(["pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "youporn.com", "redtube.com", "spankbang.com", "brazzers.com", "chaturbate.com", "livejasmin.com", "stripchat.com", "onlyfans.com", "fansly.com", "bangbros.com", "motherless.com", "tnaflix.com", "rule34.xxx", "e621.net", "thothub.tv", "javhd.com", "porn.com", "porntrex.com", "tube8.com", "beeg.com", "xmovies8.com", "eporner.com", "pornone.com", "fapello.com", "coomer.party", "coomer.su", "hentaihaven.xxx", "nhentai.net", "hanime.tv", "adultfriendfinder.com", "myfreecams.com", "cam4.com", "camsoda.com", "bongacams.com", "fetlife.com", "pornbox.com", "txxx.com", "sxyprn.com", "hqporner.com", "xhand.com", "sex.com", "ashemaletube.com"]);
+const ADULT_WORDS = new Set(["porn", "porno", "pornos", "pornsite", "xxx", "nude", "nudes", "nudity", "naked", "hentai", "nsfw", "sex", "sexy", "sextape", "escort", "escorts", "fetish", "bdsm", "milf", "boobs", "tits", "cumshot", "erotic", "erotica", "shemale", "tranny", "futanari", "futa", "hardcore", "gangbang", "blowjob", "creampie", "squirt", "orgy", "threesome", "cuckold", "voyeur", "upskirt", "camgirl", "camgirls", "thothub", "coomer", "javhd", "stripper", "stripclub"]);
+const hostToks = (h) => h.toLowerCase().replace(/^www\./, "").split(/[.\-]+/);
+const pathToks = (p) => p.toLowerCase().split(/[\/\-_.?=&%+]+/).filter(Boolean);
+function isAdultUrl(raw) {
+  let u; try { u = new URL(raw); } catch (e) { return false; }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  for (const d of ADULT_HOSTS) if (host === d || host.endsWith("." + d)) return true;
+  const toks = hostToks(u.hostname).concat(pathToks(u.pathname + " " + u.search));
+  return toks.some((t) => ADULT_WORDS.has(t));
+}
+function showBlocked(url) {
+  let host = url; try { host = new URL(url).hostname.replace(/^www\./, ""); } catch (e) {}
+  hideCard(); $("#blockedHost").textContent = host; $("#blockedCard").hidden = false;
+}
+function hideBlocked() { $("#blockedCard").hidden = true; }
+$("#blockedBack").onclick = () => { hideBlocked(); setView("home"); };
+
 const addr = $("#addr"), lc = $("#loadCard"); let ctl = null, tabs = [], cur = null, pending = null, lt = [], tok = 0;
 function stage(n, p) { for (let i = 1; i <= 3; i++) $("#ls" + i).className = i < n ? "done" : i === n ? "act" : ""; $("#lbar").style.width = p + "%"; }
 function showCard() { tok++; lt.forEach(clearTimeout); lc.hidden = false; stage(1, 25); lt = [setTimeout(() => stage(2, 60), 700), setTimeout(() => stage(3, 85), 1500), setTimeout(hideCard, 20000)]; }
@@ -180,7 +206,7 @@ function draw() {
   $("#empty").style.display = cur && cur.url ? "none" : "flex";
 }
 function pick(t) {
-  const prev = cur; cur = t; lc.hidden = true; tok++;
+  const prev = cur; cur = t; lc.hidden = true; hideBlocked(); tok++;
   if (prev && prev !== t) suspend(prev);
   if (t.suspended) wake(t);
   tabs.forEach((x) => x.f.classList.toggle("on", x === t && !!x.url)); addr.value = t.url; draw();
@@ -191,7 +217,11 @@ function wake(t) { if (!t.suspended) return; t.suspended = false; showCard(); ma
 function close(t) { t.f.remove(); tabs = tabs.filter((x) => x !== t); if (!tabs.length) newTab(); else if (cur === t) { cur = null; pick(tabs[tabs.length - 1]); } else draw(); }
 function track(t) { if (t.hist[t.hi] === t.url) return; t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(t.url); t.hi = t.hist.length - 1; }
 function makeFrame(t) {
-  t.fr = ctl.createFrame(t.f, { plugins: [new $scramjetUtils.HttpCachePlugin(), new $scramjetUtils.UrlWatcherPlugin((u) => { t.url = String(u); try { t.title = new URL(t.url).hostname.replace(/^www\./, ""); } catch (e) {} if (t.nav) { t.nav = 0; if (t.hi >= 0) t.hist[t.hi] = t.url; } else track(t); if (t === cur) addr.value = t.url; draw(); }), new $scramjetUtils.CatchEscapedLinksPlugin((u) => new URL("/?goto=" + encodeURIComponent(u.href), location.origin))] });
+  t.fr = ctl.createFrame(t.f, { plugins: [new $scramjetUtils.HttpCachePlugin(), new $scramjetUtils.UrlWatcherPlugin((u) => {
+    const url = String(u);
+    if (isAdultUrl(url)) { /* catches a link clicked inside an already-open site, not just what was typed */ t.f.src = "about:blank"; t.fr = null; t.url = ""; t.title = "New Tab"; t.f.classList.remove("on"); if (t === cur) { addr.value = ""; showBlocked(url); } draw(); return; }
+    t.url = url; try { t.title = new URL(t.url).hostname.replace(/^www\./, ""); } catch (e) {} if (t.nav) { t.nav = 0; if (t.hi >= 0) t.hist[t.hi] = t.url; } else track(t); if (t === cur) addr.value = t.url; draw();
+  }), new $scramjetUtils.CatchEscapedLinksPlugin((u) => new URL("/?goto=" + encodeURIComponent(u.href), location.origin))] });
 }
 function newTab() {
   const f = document.createElement("iframe"); f.title = "Page"; f.allowFullscreen = true; f.allow = "fullscreen; autoplay; clipboard-write"; $("#stage").appendChild(f);
@@ -200,11 +230,13 @@ function newTab() {
   if (ctl) makeFrame(t); tabs.push(t); pick(t); return t;
 }
 function load(t, url, push) {
+  if (isAdultUrl(url)) { if (t === cur) showBlocked(url); return; }
+  if (t === cur) hideBlocked();
   if (!t.fr) makeFrame(t);
   t.nav = 1; if (push) { t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(url); t.hi = t.hist.length - 1; }
   t.url = url; t.f.classList.add("on"); if (t === cur) { addr.value = url; showCard(); } t.fr.go(url); draw();
 }
-function go(url) { setView("browser"); document.body.classList.remove("full"); if (!ctl) { pending = url; showCard(); return; } if (!cur) newTab(); load(cur, url, true); }
+function go(url) { setView("browser"); document.body.classList.remove("full"); hideBlocked(); if (isAdultUrl(url)) { showBlocked(url); return; } if (!ctl) { pending = url; showCard(); return; } if (!cur) newTab(); load(cur, url, true); }
 $("#newTab").onclick = () => newTab();
 $("#exitFull").onclick = () => document.body.classList.remove("full");
 $("#bar").onsubmit = (e) => { e.preventDefault(); if (addr.value.trim()) go(toUrl(addr.value)); };
@@ -372,8 +404,18 @@ $("#aiImgFile").onchange = (e) => {
   reader.onload = () => { img.onload = () => { const max = 900, s = Math.min(1, max / Math.max(img.width, img.height)); const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s)); const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0, w, h); pendingImg = { url: c.toDataURL("image/jpeg", 0.72), mime: "image/jpeg" }; drawAttach(); }; img.src = reader.result; };
   reader.readAsDataURL(f);
 };
+/* AI offline badge: checked once per visit to the AI tab, cheap (no real AI request) */
+let aiOnline = null;
+async function checkAiStatus(force) {
+  if (aiOnline !== null && !force) return aiOnline;
+  const badge = $("#aiStatus");
+  try { const r = await fetch("/api/ai/status"); const d = await r.json(); aiOnline = !!d.ok; } catch (e) { aiOnline = false; }
+  badge.hidden = aiOnline; badge.classList.toggle("on", aiOnline);
+  return aiOnline;
+}
 $("#aiForm").onsubmit = async (e) => {
   e.preventDefault(); const q = aiIn.value.trim(); if ((!q && !pendingImg) || aiBusy) return;
+  if ((await checkAiStatus()) === false) { $("#aiNote").innerHTML = "<b>Evade AI is offline</b><br>The site owner needs to add an ANTHROPIC_API_KEY secret in Fly before this works."; $("#aiNote").hidden = false; return; }
   aiIn.value = ""; grow(); $("#aiNote").hidden = true;
   const img = pendingImg, ctx = pendingCtx; clearAttach();
   if (ci < 0) { chats.unshift({ title: (q || "image").slice(0, 32), msgs: [] }); ci = 0; }
@@ -453,6 +495,19 @@ setEngine(st("engine") || "ddg"); $("#engine").onchange = (e) => setEngine(e.tar
 $("#creditsBtn").onclick = () => { $("#credits").hidden = false; };
 $("#cclose").onclick = () => { $("#credits").hidden = true; };
 $("#credits").onclick = (e) => { if (e.target.id === "credits") e.target.hidden = true; };
+$("#updatesBtn").onclick = () => { $("#updates").hidden = false; };
+$("#uclose").onclick = () => { $("#updates").hidden = true; };
+$("#updates").onclick = (e) => { if (e.target.id === "updates") e.target.hidden = true; };
+
+/* music: a row of logos slides out on hover or on click, instead of opening Spotify right away */
+(function musicFlyout() {
+  const fly = $("#musicFly"), btn = $("#musicBtn"); if (!fly || !btn) return;
+  const close = () => { fly.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); };
+  btn.onclick = (e) => { e.stopPropagation(); const open = !fly.classList.contains("open"); fly.classList.toggle("open", open); btn.setAttribute("aria-expanded", String(open)); };
+  document.addEventListener("click", (e) => { if (!fly.contains(e.target)) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  $$("#musicMenu button").forEach((b) => b.addEventListener("click", close));
+})();
 $("#purl").value = st("purl") || ""; $("#purl").onchange = (e) => st("purl", e.target.value.trim());
 $("#pgo").onclick = () => { location.href = panicUrl(); };
 $("#pkShow").textContent = st("pk") || "not set"; let capturing = false;

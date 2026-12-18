@@ -23,6 +23,9 @@ function sanitizeBlock(b) {
 	}
 	return null;
 }
+// cheap check the AI tab uses to show an "AI offline" badge without spending a real request
+app.get("/api/ai/status", (req, res) => res.json({ ok: !!process.env.ANTHROPIC_API_KEY }));
+
 app.post("/api/ai", express.json({ limit: "6mb" }), async (req, res) => {
 	const key = process.env.ANTHROPIC_API_KEY;
 	if (!key) return res.status(503).json({ error: "no key" });
