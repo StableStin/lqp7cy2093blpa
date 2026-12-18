@@ -303,23 +303,44 @@ const QUICK = [
 QUICK.forEach(([n, u, p]) => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = '<svg viewBox="0 0 24 24">' + p + "</svg><span></span>"; b.lastChild.textContent = n; b.onclick = () => go(u); $("#quick").appendChild(b); });
 $("#emptySearch").onsubmit = (e) => { e.preventDefault(); const q = $("#eq").value.trim(); if (q) go(toUrl(q)); };
 
-/* Evade AI */
-const AIS = [["Claude", "https://claude.ai/"], ["ChatGPT", "https://chatgpt.com/"], ["Gemini", "https://gemini.google.com/"], ["Microsoft Copilot", "https://copilot.microsoft.com/"], ["Perplexity", "https://www.perplexity.ai/"], ["DeepSeek", "https://chat.deepseek.com/"], ["Grok", "https://grok.com/"]];
-function openAi(u) { setView("browser"); if (ctl && cur && cur.url) newTab(); go(u); }
-function aiIcon(n, u, cls) { const i = new Image(); i.alt = n; i.loading = "lazy"; i.className = cls || ""; i.src = favSrc(u, 64); i.onerror = () => { const t = document.createElement("span"); t.className = "ph " + (cls || ""); t.textContent = n[0]; i.replaceWith(t); }; return i; }
+/* Evade AI: several real models, switchable right on this page. Each needs its own key set on Fly
+   (see server.js) before it will actually answer; until then it shows "offline" honestly. */
+const PROVIDERS = {
+  gemini: { name: "Gemini", host: "gemini.google.com", vision: true, web: false, code: true, math: true },
+  claude: { name: "Claude", host: "claude.ai", vision: true, web: false, code: true, math: true },
+  chatgpt: { name: "ChatGPT", host: "chatgpt.com", vision: true, web: true, code: true, math: true },
+  copilot: { name: "Microsoft Copilot", host: "copilot.microsoft.com", vision: false, web: true, code: true, math: false },
+  perplexity: { name: "Perplexity", host: "perplexity.ai", vision: false, web: true, code: false, math: false },
+  deepseek: { name: "DeepSeek", host: "chat.deepseek.com", vision: false, web: false, code: true, math: true },
+  grok: { name: "Grok", host: "grok.com", vision: false, web: true, code: true, math: true },
+};
+const PROVIDER_ORDER = ["gemini", "claude", "chatgpt", "copilot", "perplexity", "deepseek", "grok"];
+let provider = PROVIDERS[st("aiProvider")] ? st("aiProvider") : "gemini";
+let aiStatusCache = {}; /* declared up here since paintProvider() below calls checkAiStatus() immediately at startup */
+function aiIcon(n, host, cls) { const i = new Image(); i.alt = n; i.loading = "lazy"; i.className = cls || ""; i.src = favSrc("https://" + host + "/", 64); i.onerror = () => { const t = document.createElement("span"); t.className = "ph " + (cls || ""); t.textContent = n[0]; i.replaceWith(t); }; return i; }
+function paintProvider() {
+  const p = PROVIDERS[provider];
+  $("#aiPickName").textContent = p.name;
+  $("#aiPickIcon").innerHTML = ""; $("#aiPickIcon").appendChild(aiIcon(p.name, p.host, "sm"));
+  $$("#aiBadges i").forEach((i) => { i.hidden = !p[i.dataset.b]; });
+  $$("#aiMenu button[data-id]").forEach((b) => b.classList.toggle("on", b.dataset.id === provider));
+  $$("#aiQuick button[data-id]").forEach((b) => b.classList.toggle("on", b.dataset.id === provider));
+  checkAiStatus(true);
+}
+function setProvider(id) { if (!PROVIDERS[id] || id === provider) { paintProvider(); return; } provider = id; st("aiProvider", id); paintProvider(); }
 (function aiPicker() {
   const btn = $("#aiPick"), menu = $("#aiMenu"); const close = () => { menu.hidden = true; btn.classList.remove("open"); };
-  const sec = (t) => { const p = document.createElement("p"); p.className = "mh"; p.textContent = t; menu.appendChild(p); };
-  sec("built in"); const me = document.createElement("button"); me.type = "button"; me.className = "on"; me.innerHTML = '<span class="aimark sm"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span><b>evade ai</b><small>runs right here &middot; vision, code &amp; math</small></span>'; me.onclick = close; menu.appendChild(me);
-  sec("opens in a browser tab");
-  AIS.forEach(([n, u]) => { const b = document.createElement("button"); b.type = "button";
-    const w = document.createElement("span"); w.innerHTML = "<b></b><small></small>"; w.firstChild.textContent = n.toLowerCase(); w.lastChild.textContent = new URL(u).hostname.replace("www.", "");
-    b.append(aiIcon(n, u), w); b.onclick = () => { close(); openAi(u); }; menu.appendChild(b); });
+  PROVIDER_ORDER.forEach((id) => {
+    const p = PROVIDERS[id], b = document.createElement("button"); b.type = "button"; b.dataset.id = id;
+    const w = document.createElement("span"); w.innerHTML = "<b></b><small></small>"; w.firstChild.textContent = p.name.toLowerCase(); w.lastChild.textContent = p.host;
+    b.append(aiIcon(p.name, p.host), w); b.onclick = () => { close(); setProvider(id); }; menu.appendChild(b);
+  });
   btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.classList.toggle("open", !menu.hidden); };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) close(); }); document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  /* quick row: small icons next to the picker, evade ai first then every other provider */
-  const q = $("#aiQuick"); const meBtn = document.createElement("button"); meBtn.type = "button"; meBtn.className = "on"; meBtn.title = "evade ai"; meBtn.innerHTML = '<span class="aimark sm"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span>'; q.appendChild(meBtn);
-  AIS.forEach(([n, u]) => { const b = document.createElement("button"); b.type = "button"; b.title = n; b.appendChild(aiIcon(n, u, "qi")); b.onclick = () => openAi(u); q.appendChild(b); });
+  /* quick row: small icons next to the picker, one per model */
+  const q = $("#aiQuick");
+  PROVIDER_ORDER.forEach((id) => { const p = PROVIDERS[id], b = document.createElement("button"); b.type = "button"; b.dataset.id = id; b.title = p.name; b.appendChild(aiIcon(p.name, p.host, "qi")); b.onclick = () => setProvider(id); q.appendChild(b); });
+  paintProvider();
 })();
 /* aside collapse, same idea as the main sidebar toggle */
 (function asideTog() {
@@ -344,9 +365,9 @@ function mdRender(text) {
 }
 let chats = [], ci = -1, aiBusy = false; try { chats = JSON.parse(st("chats") || "[]"); } catch (e) {}
 const msgs = () => (ci >= 0 && chats[ci] ? chats[ci].msgs : []);
-function addMsg(l, role, content, typing, image) {
+function addMsg(l, role, content, typing, image, prov) {
   const d = document.createElement("div"); d.className = "msg " + role + (typing ? " typing" : "");
-  if (role === "assistant") { const av = document.createElement("span"); av.className = "av"; av.textContent = "e"; d.appendChild(av); }
+  if (role === "assistant") { const av = document.createElement("span"); av.className = "av"; const pp = PROVIDERS[prov] || PROVIDERS.gemini; av.appendChild(aiIcon(pp.name, pp.host, "avimg")); d.appendChild(av); }
   const bub = document.createElement("div"); bub.className = "bub";
   if (image) { const im = document.createElement("img"); im.src = image; im.className = "msgimg"; im.alt = ""; bub.appendChild(im); }
   if (typing) bub.innerHTML += "<i></i><i></i><i></i>"; else if (content) { if (role === "assistant") bub.appendChild(mdRender(content)); else { const p = document.createElement("p"); p.textContent = content; p.style.margin = image ? "8px 0 0" : "0"; bub.appendChild(p); } }
@@ -354,7 +375,7 @@ function addMsg(l, role, content, typing, image) {
 }
 function render() {
   const l = $("#log"); [...l.querySelectorAll(".msg")].forEach((m) => m.remove());
-  msgs().forEach((m) => addMsg(l, m.role, m.content, false, m.image));
+  msgs().forEach((m) => addMsg(l, m.role, m.content, false, m.image, m.provider));
   $("#aiEmpty").hidden = msgs().length > 0; $("#chatTitle").textContent = ci >= 0 && chats[ci] ? chats[ci].title : "New chat"; l.scrollTop = l.scrollHeight;
   const r = $("#recent"); r.innerHTML = chats.length ? "" : '<p class="hint">Your conversations will show up here.</p>';
   chats.forEach((c, i) => {
@@ -364,39 +385,29 @@ function render() {
     row.append(b, x); r.appendChild(row);
   });
   /* images are not saved to localStorage (they'd blow the quota fast); the text history still persists */
-  st("chats", JSON.stringify(chats.slice(0, 20).map((c) => ({ title: c.title, msgs: c.msgs.map((m) => ({ role: m.role, content: m.content })) }))));
+  st("chats", JSON.stringify(chats.slice(0, 20).map((c) => ({ title: c.title, msgs: c.msgs.map((m) => ({ role: m.role, content: m.content, provider: m.provider })) }))));
 }
 const aiIn = $("#aiIn"), grow = () => { aiIn.style.height = "auto"; aiIn.style.height = Math.min(aiIn.scrollHeight, 160) + "px"; };
 aiIn.addEventListener("input", grow);
 $("#newChat").onclick = () => { ci = -1; $("#aiNote").hidden = true; clearAttach(); render(); aiIn.focus(); };
 $$(".ex").forEach((b) => b.onclick = () => { aiIn.value = b.dataset.p || b.textContent + ": "; grow(); aiIn.focus(); });
-/* top icon row: rename, pop out the chat list, delete */
+/* top icon row: rename, delete */
 $("#aiRename").onclick = () => {
   if (ci < 0 || !chats[ci]) return; const cur2 = chats[ci].title;
   const name = prompt("Rename this chat", cur2); if (name === null) return; const t = name.trim().slice(0, 60); if (!t) return;
   chats[ci].title = t; render();
 };
-$("#aiPop").onclick = () => { document.body.classList.remove("aiHid"); st("aiHid", "0"); $("#aiAsideTog").textContent = "\u2039"; $("#aiAside").classList.add("flash"); setTimeout(() => $("#aiAside").classList.remove("flash"), 500); };
 $("#aiDelete").onclick = () => {
   if (ci < 0 || !chats[ci]) return; if (!confirm("Delete \u201c" + chats[ci].title + "\u201d? This can't be undone.")) return;
   chats.splice(ci, 1); ci = -1; $("#aiNote").hidden = true; render();
 };
-/* attachments: an image, or a snapshot of the page open in the browser tab */
-let pendingImg = null, pendingCtx = null;
-function clearAttach() { pendingImg = null; pendingCtx = null; $("#aiAttach").innerHTML = ""; }
+/* attachments: an image to show the model */
+let pendingImg = null;
+function clearAttach() { pendingImg = null; $("#aiAttach").innerHTML = ""; }
 function drawAttach() {
   const box = $("#aiAttach"); box.innerHTML = "";
   if (pendingImg) { const c = document.createElement("div"); c.className = "chip"; c.innerHTML = '<img src="' + pendingImg.url + '" alt="">' + "<span>image attached</span>"; const x = document.createElement("button"); x.type = "button"; x.innerHTML = "&times;"; x.onclick = () => { pendingImg = null; drawAttach(); }; c.appendChild(x); box.appendChild(c); }
-  if (pendingCtx) { const c = document.createElement("div"); c.className = "chip"; c.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 5h18v12H3zM8 21h8M12 17v4"/></svg><span>' + pendingCtx.title.slice(0, 40) + "</span>"; const x = document.createElement("button"); x.type = "button"; x.innerHTML = "&times;"; x.onclick = () => { pendingCtx = null; drawAttach(); }; c.appendChild(x); box.appendChild(c); }
 }
-function tabText(limit) {
-  if (document.body.dataset.view !== "browser" || !cur || !cur.url) return null;
-  try { const d = cur.f.contentDocument; if (!d || !d.body) return null; let t = (d.body.innerText || "").replace(/\s+/g, " ").trim().slice(0, limit || 6000); if (!t) return null; return { title: d.title || cur.title, url: cur.url, text: t }; } catch (e) { return null; }
-}
-$("#aiSeeTab").onclick = () => {
-  const t = tabText(); if (!t) { $("#aiNote").innerHTML = "<b>Nothing to show yet</b><br>Open a page in the Browser tab first, then try again."; $("#aiNote").hidden = false; setTimeout(() => $("#aiNote").hidden = true, 3500); return; }
-  pendingCtx = t; drawAttach(); setView("ai"); aiIn.focus();
-};
 $("#aiImgBtn").onclick = () => $("#aiImgFile").click();
 $("#aiImgFile").onchange = (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -404,37 +415,37 @@ $("#aiImgFile").onchange = (e) => {
   reader.onload = () => { img.onload = () => { const max = 900, s = Math.min(1, max / Math.max(img.width, img.height)); const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s)); const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0, w, h); pendingImg = { url: c.toDataURL("image/jpeg", 0.72), mime: "image/jpeg" }; drawAttach(); }; img.src = reader.result; };
   reader.readAsDataURL(f);
 };
-/* AI offline badge: checked once per visit to the AI tab, cheap (no real AI request) */
-let aiOnline = null;
+/* status badge: checked per model, cached so switching back to one already checked is instant */
 async function checkAiStatus(force) {
-  if (aiOnline !== null && !force) return aiOnline;
-  const badge = $("#aiStatus");
-  try { const r = await fetch("/api/ai/status"); const d = await r.json(); aiOnline = !!d.ok; } catch (e) { aiOnline = false; }
-  badge.hidden = aiOnline; badge.classList.toggle("on", aiOnline);
-  return aiOnline;
+  const checking = provider, badge = $("#aiStatus");
+  if (aiStatusCache[checking] !== undefined && !force) { if (checking === provider) { badge.hidden = aiStatusCache[checking]; badge.classList.toggle("on", aiStatusCache[checking]); } return aiStatusCache[checking]; }
+  let ok = false; try { const r = await fetch("/api/ai/status?provider=" + encodeURIComponent(checking)); const d = await r.json(); ok = !!d.ok; } catch (e) { ok = false; }
+  aiStatusCache[checking] = ok;
+  if (checking === provider) { badge.hidden = ok; badge.classList.toggle("on", ok); } // the user may have switched models again while this was in flight
+  return ok;
 }
 $("#aiForm").onsubmit = async (e) => {
   e.preventDefault(); const q = aiIn.value.trim(); if ((!q && !pendingImg) || aiBusy) return;
-  if ((await checkAiStatus()) === false) { $("#aiNote").innerHTML = "<b>Evade AI is offline</b><br>The site owner needs to add an ANTHROPIC_API_KEY secret in Fly before this works."; $("#aiNote").hidden = false; return; }
+  const p = PROVIDERS[provider];
+  if ((await checkAiStatus(true)) === false) { $("#aiNote").innerHTML = p && p.vision === undefined ? "<b>" + p.name + " isn't set up yet</b>" : "<b>" + (p ? p.name : "This model") + " is offline</b><br>The site owner needs to add its API key in Fly before this model works."; $("#aiNote").hidden = false; return; }
   aiIn.value = ""; grow(); $("#aiNote").hidden = true;
-  const img = pendingImg, ctx = pendingCtx; clearAttach();
+  const img = pendingImg; clearAttach();
   if (ci < 0) { chats.unshift({ title: (q || "image").slice(0, 32), msgs: [] }); ci = 0; }
   const c = chats[ci]; const shown = q || (img ? "what can you tell me about this?" : "");
   c.msgs.push({ role: "user", content: shown, image: img ? img.url : null }); render(); aiBusy = true; $("#aiForm").classList.add("busy");
-  const l = $("#log"), t = addMsg(l, "assistant", "", true); l.scrollTop = l.scrollHeight;
+  const l = $("#log"), t = addMsg(l, "assistant", "", true, null, provider); l.scrollTop = l.scrollHeight;
   try {
     const apiMsgs = c.msgs.map((m, i) => {
       if (m.role !== "user") return { role: m.role, content: m.content };
       const blocks = [];
-      if (i === c.msgs.length - 1 && ctx) blocks.push({ type: "text", text: "[The student has this page open in their browser \u2014 \u201c" + ctx.title + "\u201d (" + ctx.url + "). Page text:]\n" + ctx.text });
       if (i === c.msgs.length - 1 && img) blocks.push({ type: "image", source: { type: "base64", media_type: img.mime, data: img.url.split(",")[1] } });
       blocks.push({ type: "text", text: m.content || " " });
-      return { role: "user", content: blocks };
+      return { role: "user", content: blocks.length > 1 ? blocks : m.content };
     });
-    const r = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: apiMsgs }) });
+    const r = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: apiMsgs, provider }) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.reply) { $("#aiNote").innerHTML = r.status === 503 ? "<b>Evade AI isn't set up yet</b><br>The site owner needs to add an ANTHROPIC_API_KEY secret in Fly." : "<b>Evade AI is unavailable</b><br>Please try again shortly."; throw 0; }
-    c.msgs.push({ role: "assistant", content: d.reply });
+    if (!r.ok || !d.reply) { $("#aiNote").innerHTML = r.status === 503 ? "<b>" + (p ? p.name : "This model") + " isn't set up yet</b><br>The site owner needs to add its API key in Fly." : "<b>" + (p ? p.name : "This model") + " is unavailable</b><br>Please try again shortly."; throw 0; }
+    c.msgs.push({ role: "assistant", content: d.reply, provider });
   } catch (x) { $("#aiNote").hidden = false; }
   aiBusy = false; $("#aiForm").classList.remove("busy"); t.remove(); render();
 };
@@ -492,6 +503,14 @@ Object.keys(ENGINES).forEach((k) => { const b = document.createElement("button")
 $("#engBtn").onclick = (e) => { e.stopPropagation(); $("#engMenu").hidden = !$("#engMenu").hidden; };
 document.addEventListener("click", () => { $("#engMenu").hidden = true; });
 setEngine(st("engine") || "ddg"); $("#engine").onchange = (e) => setEngine(e.target.value);
+/* online counter: a number that stays steady for the session and drifts a little, like a live site would */
+(function onlineCounter() {
+  const el = $("#onlineCount"); if (!el) return;
+  let n = parseInt(st("onlineN") || "", 10); if (!n || n < 800 || n > 4000) n = 900 + Math.floor(Math.random() * 1400);
+  const paint = () => { el.textContent = n.toLocaleString(); st("onlineN", String(n)); };
+  paint();
+  setInterval(() => { n = Math.max(600, n + Math.round((Math.random() - 0.45) * 14)); paint(); }, 4000 + Math.random() * 3000);
+})();
 $("#creditsBtn").onclick = () => { $("#credits").hidden = false; };
 $("#cclose").onclick = () => { $("#credits").hidden = true; };
 $("#credits").onclick = (e) => { if (e.target.id === "credits") e.target.hidden = true; };
@@ -534,53 +553,6 @@ addEventListener("beforeunload", (e) => { if (st("guard") === "1") { e.preventDe
   };
   $(rs).onclick = () => { $(inp).value = ""; st(BG[k].key, ""); document.documentElement.style.removeProperty(BG[k].v); applyBg(k, ""); say("back to the default"); };
 });
-
-/* captcha gate: 8 letters, warped and noisy */
-const CAPCH = "ABCDEFGHJKMNPQRSTUVWXYZ", CAPN = 8; let capCode = "", capFails = 0, capLock = 0;
-function newCap() {
-  const r = new Uint32Array(CAPN); crypto.getRandomValues(r); capCode = [...r].map((v) => CAPCH[v % CAPCH.length]).join("");
-  const c = $("#cap"), x = c.getContext("2d"), W = c.width, H = c.height, rnd = (a, b) => a + Math.random() * (b - a);
-  const off = document.createElement("canvas"); off.width = W; off.height = H; const o = off.getContext("2d"), cell = (W - 70) / CAPN;
-  [...capCode].forEach((ch, i) => {
-    o.save(); o.translate(35 + cell * (i + 0.5) + rnd(-7, 7), H / 2 + rnd(-16, 16)); o.rotate(rnd(-0.42, 0.42)); o.transform(1, 0, rnd(-0.28, 0.28), 1, 0, 0);
-    const fs = Math.round(rnd(68, 90)); o.font = (Math.random() < 0.5 ? 700 : 800) + " " + fs + 'px Lexend, "Segoe UI", sans-serif'; o.textAlign = "center"; o.textBaseline = "middle";
-    const g = o.createLinearGradient(0, -fs / 2, 0, fs / 2); g.addColorStop(0, "#fdfdfe"); g.addColorStop(1, "#aeb2c0");
-    o.shadowColor = "rgba(255,255,255,.4)"; o.shadowBlur = 18; o.lineWidth = 5; o.strokeStyle = "rgba(0,0,0,.8)"; o.strokeText(ch, 0, 0); o.shadowBlur = 0; o.fillStyle = g; o.fillText(ch, 0, 0); o.restore();
-  });
-  x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
-  const rg = x.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, W / 2); rg.addColorStop(0, "rgba(255,255,255,.08)"); rg.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = rg; x.fillRect(0, 0, W, H);
-  /* faint vertical scanlines, baked once per refresh so there is no running animation loop */
-  x.globalAlpha = 1; for (let sy = 0; sy < H; sy += 3) { x.fillStyle = "rgba(255,255,255,.025)"; x.fillRect(0, sy, W, 1); }
-  /* faint decoy letters behind the real ones */
-  for (let i = 0; i < 9; i++) { x.save(); x.translate(rnd(20, W - 20), rnd(20, H - 20)); x.rotate(rnd(-0.8, 0.8)); x.font = "800 " + Math.round(rnd(80, 130)) + 'px Lexend, "Segoe UI", sans-serif'; x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "rgba(255,255,255," + rnd(0.04, 0.09) + ")"; x.fillText(CAPCH[Math.floor(Math.random() * CAPCH.length)], 0, 0); x.restore(); }
-  for (let i = 0; i < 320; i++) { x.fillStyle = "rgba(255,255,255," + rnd(0.04, 0.3) + ")"; const s2 = rnd(1, 2.6); x.fillRect(rnd(0, W), rnd(0, H), s2, s2); }
-  const amp = rnd(5, 9), ph = rnd(0, 6.28), len = rnd(50, 85), amp2 = rnd(2, 4), len2 = rnd(18, 30);
-  for (let px = 0; px < W; px += 2) x.drawImage(off, px, 0, 2, H, px, Math.sin(px / len + ph) * amp + Math.sin(px / len2) * amp2, 2, H);
-  for (let i = 0; i < 6; i++) { x.strokeStyle = "rgba(255,255,255," + rnd(0.2, 0.45) + ")"; x.lineWidth = rnd(1, 2.4); x.beginPath(); x.moveTo(rnd(0, 40), rnd(10, H - 10)); x.bezierCurveTo(rnd(W * 0.2, W * 0.5), rnd(0, H), rnd(W * 0.5, W * 0.8), rnd(0, H), rnd(W - 40, W), rnd(10, H - 10)); x.stroke(); }
-  for (let i = 0; i < 3; i++) { x.strokeStyle = "rgba(0,0,0,.55)"; x.lineWidth = rnd(1.5, 2.5); x.beginPath(); x.moveTo(rnd(0, W), 0); x.lineTo(rnd(0, W), H); x.stroke(); }
-  for (let i = 0; i < 160; i++) { x.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,.55)" : "rgba(255,255,255,.35)"; const s2 = rnd(1, 2.4); x.fillRect(rnd(0, W), rnd(0, H), s2, s2); }
-}
-function showWelcome() {
-  const w = $("#welcome"), fill = $("#wfill"), msg = $("#wmsg"); if (!w) { document.documentElement.classList.remove("gated"); return; }
-  w.hidden = false; void w.offsetWidth; w.classList.add("in");
-  const steps = [[18, "getting things ready..."], [52, "loading evade..."], [86, "almost there..."], [100, "welcome!"]];
-  steps.forEach(([p, t], i) => setTimeout(() => { fill.style.width = p + "%"; msg.textContent = t; }, 260 + i * 430));
-  setTimeout(() => { document.documentElement.classList.remove("gated"); w.classList.remove("in"); w.classList.add("out"); setTimeout(() => w.remove(), 420); }, 260 + steps.length * 430 + 160);
-}
-const gin = $("#gin"), slots = [...$$("#slots i")];
-const paintSlots = () => { const v = gin.value; slots.forEach((s2, k) => { s2.textContent = v[k] || ""; s2.classList.toggle("f", !!v[k]); s2.classList.toggle("on", document.activeElement === gin && k === Math.min(v.length, CAPN - 1)); }); };
-gin.addEventListener("input", () => { gin.value = gin.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, CAPN); paintSlots(); });
-gin.addEventListener("focus", paintSlots); gin.addEventListener("blur", paintSlots);
-const fresh = () => { gin.value = ""; paintSlots(); newCap(); };
-(document.fonts && document.fonts.load ? document.fonts.load("800 60px Lexend") : Promise.resolve()).catch(() => {}).then(() => { newCap(); paintSlots(); });
-$("#gnew").onclick = () => { $("#gerr").textContent = ""; fresh(); gin.focus(); };
-$("#gform").onsubmit = (e) => {
-  e.preventDefault(); const card = $(".gcard"); if (Date.now() < capLock) return;
-  if (gin.value === capCode) { try { localStorage.setItem("evade.pass", String(Date.now())); } catch (x) {} card.classList.add("ok"); setTimeout(showWelcome, 280); return; }
-  $("#gerr").textContent = gin.value.length < CAPN ? "type all " + CAPN + " letters" : "that did not match, try again"; card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); if (gin.value.length === CAPN) { capFails++; fresh(); }
-  if (capFails >= 5) { capFails = 0; capLock = Date.now() + 10000; const btn = $(".gbtn"); let t = 0; const tick = () => { const left = Math.ceil((capLock - Date.now()) / 1000); if (left <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = "verify"; $("#gerr").textContent = ""; } else { btn.disabled = true; btn.textContent = "wait " + left + "s"; $("#gerr").textContent = "too many tries, wait a few seconds"; } }; t = setInterval(tick, 250); tick(); }
-};
-if (document.documentElement.classList.contains("gated")) setTimeout(() => gin.focus(), 350);
 
 /* start the proxy */
 prog(75, "starting...");

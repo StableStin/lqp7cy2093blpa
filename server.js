@@ -11,9 +11,20 @@ app.use((req, res, next) => {
 	next();
 });
 
-// Evade AI: needs ANTHROPIC_API_KEY set as a secret on Fly. Without it the page shows "unavailable".
-// image blocks (from the attach-an-image and see-the-tab buttons) are a bit heavier than plain text, so this endpoint takes a larger body than before.
-const MAX_IMG_B64 = 1_800_000; // keeps a single request well under Anthropic's per-image limit
+// Evade AI: lets the AI tab switch between several real models. Each one only works once the matching
+// secret below is set on Fly; until then its status check reports "offline" and the page says so plainly.
+const SYSTEM_PROMPT = "You are Evade AI, a friendly, concise assistant for students. Help with homework explanations, writing and learning. You can be shown an image or the text of the page a student has open; use it to answer their question.";
+const PROVIDERS = {
+	gemini: { type: "openai", base: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-2.0-flash", env: "GEMINI_API_KEY" },
+	claude: { type: "anthropic", model: process.env.AI_MODEL || "claude-sonnet-5-5", env: "ANTHROPIC_API_KEY" },
+	chatgpt: { type: "openai", base: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", env: "OPENAI_API_KEY" },
+	deepseek: { type: "openai", base: "https://api.deepseek.com/chat/completions", model: "deepseek-chat", env: "DEEPSEEK_API_KEY" },
+	grok: { type: "openai", base: "https://api.x.ai/v1/chat/completions", model: "grok-2-latest", env: "XAI_API_KEY" },
+	perplexity: { type: "openai", base: "https://api.perplexity.ai/chat/completions", model: "sonar", env: "PERPLEXITY_API_KEY" },
+	copilot: { type: "none" }, // Microsoft doesn't offer a simple consumer chat API like the others, so this one has no backend yet
+};
+// image blocks (from the attach-an-image button) are a bit heavier than plain text, so this endpoint takes a larger body than before.
+const MAX_IMG_B64 = 1_800_000; // keeps a single request well under a typical per-image limit
 function sanitizeBlock(b) {
 	if (!b || typeof b !== "object") return null;
 	if (b.type === "text" && typeof b.text === "string") return { type: "text", text: b.text.slice(0, 8000) };
@@ -23,13 +34,13 @@ function sanitizeBlock(b) {
 	}
 	return null;
 }
-// cheap check the AI tab uses to show an "AI offline" badge without spending a real request
-app.get("/api/ai/status", (req, res) => res.json({ ok: !!process.env.ANTHROPIC_API_KEY }));
-
-app.post("/api/ai", express.json({ limit: "6mb" }), async (req, res) => {
-	const key = process.env.ANTHROPIC_API_KEY;
-	if (!key) return res.status(503).json({ error: "no key" });
-	const messages = (Array.isArray(req.body?.messages) ? req.body.messages : [])
+// convert our Anthropic-shaped blocks into the OpenAI-style shape the other providers expect
+function toOpenAiContent(content) {
+	if (typeof content === "string") return content;
+	return content.map((b) => (b.type === "image" ? { type: "image_url", image_url: { url: "data:" + b.source.media_type + ";base64," + b.source.data } } : { type: "text", text: b.text }));
+}
+function cleanMessages(body) {
+	const messages = (Array.isArray(body?.messages) ? body.messages : [])
 		.slice(-20)
 		.map((m) => {
 			if (!m || (m.role !== "user" && m.role !== "assistant")) return null;
@@ -39,21 +50,46 @@ app.post("/api/ai", express.json({ limit: "6mb" }), async (req, res) => {
 		})
 		.filter(Boolean);
 	while (messages.length && messages[0].role !== "user") messages.shift();
+	return messages;
+}
+function providerOf(req) {
+	const id = typeof req.body?.provider === "string" ? req.body.provider : req.query?.provider;
+	return PROVIDERS[id] ? id : "gemini";
+}
+// cheap check the AI tab uses to show an "AI offline" badge without spending a real request
+app.get("/api/ai/status", (req, res) => {
+	const id = providerOf(req), p = PROVIDERS[id];
+	res.json({ ok: !!(p && p.env && process.env[p.env]), provider: id });
+});
+
+app.post("/api/ai", express.json({ limit: "6mb" }), async (req, res) => {
+	const id = providerOf(req), p = PROVIDERS[id];
+	if (!p || p.type === "none") return res.status(503).json({ error: "no backend", provider: id });
+	const key = p.env && process.env[p.env];
+	if (!key) return res.status(503).json({ error: "no key", provider: id });
+	const messages = cleanMessages(req.body);
 	if (!messages.length) return res.status(400).json({ error: "bad request" });
 	try {
-		const r = await fetch("https://api.anthropic.com/v1/messages", {
+		if (p.type === "anthropic") {
+			const r = await fetch("https://api.anthropic.com/v1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+				body: JSON.stringify({ model: p.model, max_tokens: 1024, system: SYSTEM_PROMPT, messages }),
+			});
+			const d = await r.json();
+			if (!r.ok) { console.error("AI upstream error", id, r.status, JSON.stringify(d).slice(0, 300)); return res.status(502).json({ error: "upstream" }); }
+			return res.json({ reply: (d.content || []).map((c) => c.text || "").join(""), provider: id });
+		}
+		// openai-compatible: chatgpt, deepseek, grok, perplexity, and gemini (via its OpenAI-compat endpoint)
+		const oaMessages = [{ role: "system", content: SYSTEM_PROMPT }, ...messages.map((m) => ({ role: m.role, content: toOpenAiContent(m.content) }))];
+		const r = await fetch(p.base, {
 			method: "POST",
-			headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-			body: JSON.stringify({
-				model: process.env.AI_MODEL || "claude-sonnet-5-5",
-				max_tokens: 1024,
-				system: "You are Evade AI, a friendly, concise assistant for students. Help with homework explanations, writing and learning. You can be shown an image or the text of the page a student has open; use it to answer their question.",
-				messages,
-			}),
+			headers: { "content-type": "application/json", authorization: "Bearer " + key },
+			body: JSON.stringify({ model: p.model, max_tokens: 1024, messages: oaMessages }),
 		});
 		const d = await r.json();
-		if (!r.ok) { console.error("AI upstream error", r.status, JSON.stringify(d).slice(0, 300)); return res.status(502).json({ error: "upstream" }); }
-		res.json({ reply: (d.content || []).map((c) => c.text || "").join("") });
+		if (!r.ok) { console.error("AI upstream error", id, r.status, JSON.stringify(d).slice(0, 300)); return res.status(502).json({ error: "upstream" }); }
+		res.json({ reply: d.choices?.[0]?.message?.content || "", provider: id });
 	} catch (e) {
 		res.status(502).json({ error: "failed" });
 	}
